@@ -40,9 +40,9 @@ jobs:
           echo "Available tools:"
           for tool in git python3 node npm zip unzip curl gh; do
             if command -v "$tool" >/dev/null 2>&1; then
-              printf '%-10s %s\\n' "$tool" "$(command -v "$tool")"
+              printf '%-10s %s\n' "$tool" "$(command -v "$tool")"
             else
-              printf '%-10s %s\\n' "$tool" "not found"
+              printf '%-10s %s\n' "$tool" "not found"
             fi
           done
 
@@ -63,7 +63,6 @@ jobs:
             exit 1
           fi
 
-          shopt -s nullglob
           mapfile -d '' files < <(find out -maxdepth 1 -type f -print0 2>/dev/null || true)
           if (("${#files[@]}" == 0)); then
             echo "No output files found in out/. Skipping release creation."
@@ -81,10 +80,9 @@ jobs:
           Commit: ${GITHUB_SHA}
           NOTES
 
-          gh release create "$tag" "${files[@]}" \\
-            --repo "$GITHUB_REPOSITORY" \\
-            --target "$GITHUB_SHA" \\
-            --title "$title" \\
-            --notes-file "$notes_file"
+          gh_args=(release create "$tag")
+          gh_args+=("${files[@]}")
+          gh_args+=(--repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$title" --notes-file "$notes_file")
+          gh "${gh_args[@]}"
 
           echo "Published release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/$tag"
