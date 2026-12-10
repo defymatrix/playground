@@ -1,0 +1,33 @@
+# Generated output
+/out/
+/build/
+/dist/
+/tmp/
+
+# Java / Android build output
+*.class
+*.dex
+*.apk
+*.aab
+*.ap_
+*.aar
+.gradle/
+local.properties
+
+# Local IDE files
+.idea/
+*.iml
+.vscode/
+
+# Signing material and local secrets
+*.jks
+*.keystore
+*.p12
+*.pem
+.env
+.env.*
+!.env.example
+
+# OS noise
+.DS_Store
+Thumbs.db

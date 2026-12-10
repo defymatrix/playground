@@ -1,0 +1,60 @@
+name: Workbench
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: workbench-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  workbench:
+    name: Inspect and run workspace
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Inspect runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Runner: ${RUNNER_NAME:-unknown}"
+          echo "OS: $(uname -a)"
+          echo
+          echo "Java:"
+          java -version
+          javac -version
+          echo
+          echo "Available tools:"
+          for tool in git python3 node npm zip unzip curl; do
+            if command -v "$tool" >/dev/null 2>&1; then
+              printf '%-10s %s\n' "$tool" "$(command -v "$tool")"
+            else
+              printf '%-10s %s\n' "$tool" "not found"
+            fi
+          done
+
+      - name: Run workspace script
+        shell: bash
+        run: bash scripts/workbench.sh
+
+      - name: Upload workbench output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: workbench-output
+          path: out/
+          if-no-files-found: ignore
+          retention-days: 7
