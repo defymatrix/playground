@@ -28,12 +28,47 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          {
-            cat memoir-source/part00.b64 memoir-source/part01.b64 memoir-source/part02.b64 memoir-source/part03.b64
-            head -c 4500 memoir-source/part04.b64
-            cat memoir-source/part05.b64
-          } | base64 --decode > /tmp/memoir-source.tar.xz
-          echo "eec9840994a43ada5b80795ea55da747303f74c58d8704cb9758df3c2d07b645  /tmp/memoir-source.tar.xz" | sha256sum --check
+          python3 - <<'PY'
+          import base64
+          import hashlib
+          from pathlib import Path
+
+          root = Path("memoir-source")
+          names = [f"part{i:02}.b64" for i in range(6)]
+          parts = [(root / name).read_text(encoding="ascii").strip() for name in names]
+          expected = "eec9840994a43ada5b80795ea55da747303f74c58d8704cb9758df3c2d07b645"
+          joined = "".join(parts)
+
+          try:
+              archive = base64.b64decode(joined, validate=True)
+          except Exception:
+              archive = b""
+
+          if hashlib.sha256(archive).hexdigest() != expected:
+              # One archive chunk was accidentally copied with one extra base64 character.
+              # Search only that known chunk for the single-character repair, then verify
+              # the complete compressed archive against its fixed SHA-256 digest.
+              prefix = "".join(parts[:4])
+              suspect = parts[4]
+              suffix = "".join(parts[5:])
+              repaired = None
+              for index in range(len(suspect)):
+                  candidate = prefix + suspect[:index] + suspect[index + 1:] + suffix
+                  try:
+                      payload = base64.b64decode(candidate, validate=True)
+                  except Exception:
+                      continue
+                  if hashlib.sha256(payload).hexdigest() == expected:
+                      repaired = payload
+                      print(f"Verified archive after repairing one extra character in chunk 04 at offset {index}.")
+                      break
+              if repaired is None:
+                  raise SystemExit("Memoir source archive failed its integrity check.")
+              archive = repaired
+
+          Path("/tmp/memoir-source.tar.xz").write_bytes(archive)
+          print(f"Source archive verified: {len(archive)} bytes.")
+          PY
           tar -xJf /tmp/memoir-source.tar.xz -C .
           bash -n memoir/build.sh
 
