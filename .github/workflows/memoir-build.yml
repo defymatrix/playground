@@ -1,0 +1,85 @@
+name: Memoir Android
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'memoir-source/**'
+      - '.github/workflows/memoir-build.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: memoir-android-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and publish Memoir APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v5
+
+      - name: Reconstruct and verify Memoir source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat memoir-source/part*.b64 | base64 --decode > /tmp/memoir-source.tar.xz
+          echo "ecfa7346f4748a52f0f3dd6c521f18c025a6371dd541acc4346b87a63b5d23d1  /tmp/memoir-source.tar.xz" | sha256sum --check
+          tar -xJf /tmp/memoir-source.tar.xz -C .
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform and build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Restore stable development signing key
+        uses: actions/cache@v4
+        with:
+          path: memoir/debug.keystore
+          key: memoir-development-signing-key-v1
+
+      - name: Build signed APK without Gradle
+        run: bash memoir/build.sh
+
+      - name: Publish APK as a GitHub Release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="memoir/dist/Memoir-0.1.0.apk"
+          test -s "$apk"
+          tag="memoir-v0.1.0-run-${GITHUB_RUN_ID}"
+          notes_file="$(mktemp)"
+          trap 'rm -f "$notes_file"' EXIT
+          cat > "$notes_file" <<NOTES
+          Memoir offline-first Android journal.
+
+          Build: ${GITHUB_RUN_NUMBER}
+          Commit: ${GITHUB_SHA}
+          Workflow: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
+
+          This development APK uses a stable debug signing key stored in the Actions cache. It is not a Play Store release key.
+          NOTES
+          gh release create "$tag" "$apk" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Memoir 0.1.0 · Build #${GITHUB_RUN_NUMBER}" \
+            --notes-file "$notes_file"
+          echo "Published https://github.com/${GITHUB_REPOSITORY}/releases/tag/$tag"

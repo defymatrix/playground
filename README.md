@@ -2,14 +2,18 @@
 
 A public scratch workspace for experiments, prototypes, build pipelines, and automation.
 
+## Projects
+
+- `Memoir` — an offline-first Android journal. Its source is stored in `memoir-source/` and reconstructed by the dedicated Gradle-free Android build workflow.
+
 ## Using this repository as a workbench
 
 - Keep experiments in clearly named folders or short-lived branches.
 - Use GitHub Actions for repeatable Linux builds and tests.
-- Put generated files in `out/`; successful runs publish those files as assets on a GitHub Release.
-- Every run creates a separate release named `Workbench run #N` with tag `workbench-run-<run-id>`.
+- Put generated files in `out/`; successful workbench runs publish those files as assets on a GitHub Release.
+- Project-specific Android builds publish their APKs as separate GitHub Releases.
 - Release assets do not expire on the short retention timer used by Actions artifacts. Each individual release asset must still comply with GitHub's file-size limits.
-- Keep credentials, signing keys, keystores, personal data, and private configuration out of this public repository. Use GitHub Actions secrets for credentials when a workflow genuinely needs them.
+- Keep credentials, signing keys, keystores, personal data, and private configuration out of this public repository. Memoir's development signing key is stored in the Actions cache, not in Git.
 
 ## Run the workbench
 
@@ -18,10 +22,12 @@ A public scratch workspace for experiments, prototypes, build pipelines, and aut
 3. Choose **Run workflow**.
 4. Open the **Releases** page to download that run's output files.
 
-The workflow uses GitHub-hosted `ubuntu-latest` and Java 21. Runner availability and usage policies are controlled by GitHub and the account/repository configuration.
+The workbench uses GitHub-hosted `ubuntu-latest` and Java 21. Android project builds use their own workflow and toolchain. Runner availability and usage policies are controlled by GitHub and the account/repository configuration.
 
 ## Layout
 
 - `.github/workflows/workbench.yml` — manually triggered workbench runner and release publisher.
+- `.github/workflows/memoir-build.yml` — Gradle-free Memoir APK build and release.
 - `scripts/workbench.sh` — environment inspection and workspace bootstrap.
-- `out/` — generated output; intentionally ignored by Git and published to releases.
+- `memoir-source/` — integrity-checked compressed Memoir source, split into text chunks.
+- `out/` — generated workbench output; intentionally ignored by Git and published to releases.
