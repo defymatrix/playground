@@ -32,6 +32,32 @@ jobs:
           echo "ecfa7346f4748a52f0f3dd6c521f18c025a6371dd541acc4346b87a63b5d23d1  /tmp/memoir-source.tar.xz" | sha256sum --check
           tar -xJf /tmp/memoir-source.tar.xz -C .
 
+      - name: Set Android compatibility metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          manifest = Path("memoir/app/src/main/AndroidManifest.xml")
+          text = manifest.read_text(encoding="utf-8")
+          old = 'package="com.defymatrix.memoir">'
+          new = (
+              'package="com.defymatrix.memoir" '
+              'android:versionCode="2" android:versionName="0.1.1">\n'
+              '    <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />'
+          )
+          if old not in text:
+              raise SystemExit("Unexpected Memoir manifest; refusing to patch an unknown file.")
+          manifest.write_text(text.replace(old, new, 1), encoding="utf-8")
+
+          build = Path("memoir/build.sh")
+          build_text = build.read_text(encoding="utf-8")
+          old_apk = "Memoir-0.1.0.apk"
+          if old_apk not in build_text:
+              raise SystemExit("Unexpected APK output name in build.sh.")
+          build.write_text(build_text.replace(old_apk, "Memoir-0.1.1.apk"), encoding="utf-8")
+          PY
+
       - name: Configure Android SDK
         shell: bash
         run: |
@@ -63,7 +89,18 @@ jobs:
           key: memoir-development-signing-key-v1
 
       - name: Build signed APK without Gradle
-        run: bash memoir/build.sh
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash memoir/build.sh
+          APK="memoir/dist/Memoir-0.1.1.apk"
+          TOOLS="${ANDROID_HOME}/build-tools/35.0.0"
+          "${TOOLS}/apksigner" verify --verbose "$APK"
+          BADGING="$("${TOOLS}/aapt" dump badging "$APK")"
+          grep -F "sdkVersion:'24'" <<< "$BADGING"
+          grep -F "targetSdkVersion:'34'" <<< "$BADGING"
+          grep -F "package: name='com.defymatrix.memoir' versionCode='2' versionName='0.1.1'" <<< "$BADGING"
+          ls -lh "$APK"
 
       - name: Publish APK as a GitHub Release asset
         env:
@@ -71,9 +108,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          apk="memoir/dist/Memoir-0.1.0.apk"
+          apk="memoir/dist/Memoir-0.1.1.apk"
           test -s "$apk"
-          tag="memoir-v0.1.0-run-${GITHUB_RUN_ID}"
+          tag="memoir-v0.1.1-run-${GITHUB_RUN_ID}"
           notes_file="$(mktemp)"
           trap 'rm -f "$notes_file"' EXIT
           cat > "$notes_file" <<NOTES
@@ -83,11 +120,12 @@ jobs:
           Commit: ${GITHUB_SHA}
           Workflow: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
 
+          Compatibility: Android 7.0 (API 24) and newer. Target SDK 34.
           This development APK uses a stable debug signing key stored in the Actions cache. It is not a Play Store release key.
           NOTES
           gh release create "$tag" "$apk" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
-            --title "Memoir 0.1.0 · Build #${GITHUB_RUN_NUMBER}" \
+            --title "Memoir 0.1.1 · Build #${GITHUB_RUN_NUMBER}" \
             --notes-file "$notes_file"
           echo "Published https://github.com/${GITHUB_REPOSITORY}/releases/tag/$tag"
